@@ -40,12 +40,33 @@ type CreateDrawingRequest struct {
 	Snapshot    json.RawMessage `json:"snapshot"`
 }
 
+// NullString distinguishes JSON null (Valid=true, Value=nil) from absent field (Valid=false).
+type NullString struct {
+	Value *string
+	Valid bool
+}
+
+func (n *NullString) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		n.Value = nil
+		n.Valid = true
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	n.Value = &s
+	n.Valid = true
+	return nil
+}
+
 type UpdateDrawingRequest struct {
-	FolderID    *string `json:"folder_id"`
-	ProjectID   *string `json:"project_id"`
-	Title       *string `json:"title"`
-	Description *string `json:"description"`
-	Visibility  *string `json:"visibility"`
+	FolderID    NullString `json:"folder_id"`
+	ProjectID   NullString `json:"project_id"`
+	Title       *string    `json:"title"`
+	Description *string    `json:"description"`
+	Visibility  *string    `json:"visibility"`
 }
 
 type CreateRevisionRequest struct {
@@ -621,11 +642,11 @@ func (s *Store) UpdateDrawing(ctx context.Context, userID, drawingID string, req
 		}
 		current.Visibility = *req.Visibility
 	}
-	if req.FolderID != nil {
-		current.FolderID = req.FolderID
+	if req.FolderID.Valid {
+		current.FolderID = req.FolderID.Value
 	}
-	if req.ProjectID != nil {
-		current.ProjectID = req.ProjectID
+	if req.ProjectID.Valid {
+		current.ProjectID = req.ProjectID.Value
 	}
 	now := time.Now().UTC()
 	_, err = s.db.ExecContext(ctx, `UPDATE workspace_drawings
